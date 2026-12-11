@@ -13,6 +13,7 @@ PYTHON="${PYTHON:-python3}"
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
 
+rm -rf "${REPO_ROOT}/plugins/poetry/build"
 "${PYTHON}" -m build --wheel --outdir "${DIST_DIR}" "${REPO_ROOT}/plugins/poetry"
 
 npm --prefix "${REPO_ROOT}/plugins/yarn" run build
