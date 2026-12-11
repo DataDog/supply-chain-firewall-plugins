@@ -71,7 +71,7 @@ Build all release artifacts and generate/verify `dist/SHA256SUMS` (requires Pyth
 ./scripts/package-release.sh
 ```
 
-Run the repository license and OSPO compliance checks:
+Run the repository license and OSPO compliance checks (requires Python 3.11+; CI runs Python 3.12, while the Poetry plugin itself supports Python 3.9+):
 
 ```bash
 python3 .github/scripts/check_licenses.py

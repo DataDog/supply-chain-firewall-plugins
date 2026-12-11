@@ -2,7 +2,7 @@
 
 ## Setting up for development
 
-Clone the repository and ensure you have Python 3.9+ and Node.js 20+ installed:
+Clone the repository and ensure you have Python 3.11+ (Python 3.12 in CI; required for repository checks such as `check_licenses.py`, while the Poetry plugin itself supports Python 3.9+) and Node.js 20+ installed:
 
 ```bash
 git clone https://github.com/DataDog/supply-chain-firewall-plugins.git
