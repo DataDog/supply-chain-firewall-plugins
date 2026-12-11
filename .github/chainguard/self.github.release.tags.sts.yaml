@@ -1,6 +1,6 @@
 # Policy for: .github/workflows/release.yml
 issuer: https://token.actions.githubusercontent.com
-subject_pattern: repo:DataDog/supply-chain-firewall-plugins:ref:refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
+subject_pattern: repo:DataDog@365230/supply-chain-firewall-plugins@1492564350:ref:refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
 
 claim_pattern:
   event_name: push

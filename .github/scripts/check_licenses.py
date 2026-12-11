@@ -123,8 +123,16 @@ def check_third_party_csv(errors: list[str]) -> set[str]:
     return components
 
 
-def check_plugin_manifests(known_components: set[str], errors: list[str]) -> None:
-    pyproject_path = REPO_ROOT / "plugins/poetry/pyproject.toml"
+def _extract_pep508_name(requirement: str) -> str:
+    stripped = requirement.strip()
+    match = PEP508_NAME_RE.match(stripped)
+    return match.group(1) if match else stripped
+
+
+def check_plugin_manifests(
+    known_components: set[str], errors: list[str], repo_root: Path = REPO_ROOT
+) -> None:
+    pyproject_path = repo_root / "plugins/poetry/pyproject.toml"
     if not pyproject_path.is_file():
         errors.append("Missing Poetry manifest: plugins/poetry/pyproject.toml")
     else:
@@ -138,27 +146,38 @@ def check_plugin_manifests(known_components: set[str], errors: list[str]) -> Non
                 f"plugins/poetry/pyproject.toml: expected license 'Apache-2.0', got {lic!r}"
             )
         for dep in project.get("dependencies", []):
-            match = PEP508_NAME_RE.match(dep.strip())
-            dep_name = match.group(1) if match else dep.strip()
+            dep_name = _extract_pep508_name(dep)
             if dep_name.lower() not in known_components:
                 errors.append(
                     f"plugins/poetry/pyproject.toml: runtime dependency {dep_name!r} "
                     f"must be listed in LICENSE-3rdparty.csv"
                 )
+        for group, deps in (project.get("optional-dependencies") or {}).items():
+            for dep in deps:
+                dep_name = _extract_pep508_name(dep)
+                if dep_name.lower() not in known_components:
+                    errors.append(
+                        f"plugins/poetry/pyproject.toml: optional dependency {dep_name!r} "
+                        f"(group {group!r}) must be listed in LICENSE-3rdparty.csv"
+                    )
 
     for rel_path in ("plugins/yarn/package.json", "plugins/pnpm/package.json"):
-        pkg_path = REPO_ROOT / rel_path
+        pkg_path = repo_root / rel_path
         if not pkg_path.is_file():
             errors.append(f"Missing Node manifest: {rel_path}")
             continue
         data = json.loads(pkg_path.read_text(encoding="utf-8"))
         if data.get("license") != "Apache-2.0":
             errors.append(f"{rel_path}: expected license 'Apache-2.0', got {data.get('license')!r}")
-        for dep_name in (data.get("dependencies") or {}).keys():
-            if dep_name.lower() not in known_components:
-                errors.append(
-                    f"{rel_path}: runtime dependency {dep_name!r} must be listed in LICENSE-3rdparty.csv"
-                )
+        for field_name, label in (
+            ("dependencies", "runtime dependency"),
+            ("optionalDependencies", "optional dependency"),
+        ):
+            for dep_name in (data.get(field_name) or {}).keys():
+                if dep_name.lower() not in known_components:
+                    errors.append(
+                        f"{rel_path}: {label} {dep_name!r} must be listed in LICENSE-3rdparty.csv"
+                    )
 
 
 def check_source_headers(repo_files: list[Path], errors: list[str]) -> None:

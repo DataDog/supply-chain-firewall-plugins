@@ -34,17 +34,8 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Run Poetry plugin unit tests
-        run: python3 -m unittest discover -s plugins/poetry/tests -v
-
-      - name: Run Yarn Berry plugin unit tests
-        run: npm --prefix plugins/yarn test
-
-      - name: Run pnpm hook unit tests
-        run: npm --prefix plugins/pnpm test
-
-      - name: Install Python build frontend
-        run: python3 -m pip install --upgrade build
+      - name: Install Python build frontend and Poetry
+        run: python3 -m pip install --upgrade build poetry
 
       - name: Build release artifacts and verify SHA256SUMS
         run: |
@@ -52,8 +43,31 @@ jobs:
           test -n "$(find dist -maxdepth 1 -name 'datadog_scfw_poetry-*.whl')"
           test -f dist/plugin-datadog-scfw.cjs
           test -f dist/pnpm-scfw-context.cjs
+          test -f dist/LICENSE
+          test -f dist/NOTICE
           test -f dist/SHA256SUMS
           (cd dist && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          wheel = next(Path("dist").glob("datadog_scfw_poetry-*.whl"))
+          with zipfile.ZipFile(wheel) as zf:
+              names = zf.namelist()
+          assert any(n.endswith("/licenses/LICENSE") for n in names), f"LICENSE missing from {wheel.name}: {names}"
+          assert any(n.endswith("/licenses/NOTICE") for n in names), f"NOTICE missing from {wheel.name}: {names}"
+          PY
+
+      - name: Install built Poetry plugin wheel and run Poetry plugin tests
+        run: |
+          python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
+          python3 -m unittest discover -s plugins/poetry/tests -v
+
+      - name: Run Yarn Berry plugin unit tests
+        run: npm --prefix plugins/yarn test
+
+      - name: Run pnpm hook unit tests
+        run: npm --prefix plugins/pnpm test
 
   license-and-ospo-check:
     runs-on: ubuntu-latest

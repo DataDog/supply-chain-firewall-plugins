@@ -10,21 +10,24 @@ Package manager client plugins for [Datadog Supply Chain Firewall (SCFW)](https:
 | Yarn Berry (2+) | `plugins/yarn/` | `plugin-datadog-scfw.cjs` |
 | pnpm | `plugins/pnpm/` | `pnpm-scfw-context.cjs` |
 
-All plugin artifacts are distributed exclusively as versioned assets attached to [GitHub Releases](https://github.com/DataDog/supply-chain-firewall-plugins/releases) along with a `SHA256SUMS` manifest.
+All plugin artifacts are distributed exclusively as versioned assets attached to [GitHub Releases](https://github.com/DataDog/supply-chain-firewall-plugins/releases) along with `LICENSE`, `NOTICE`, and a `SHA256SUMS` manifest.
 
 ## Installing from a pinned release
 
-Download the release asset and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksum before installing, and wire the plugin into your package manager.
+Download the release assets and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksums before installing, and wire the plugin into your package manager.
 
 ### 1. Download and verify SHA-256 checksums
 
 ```bash
 TAG="v0.0.1"
-VERSION="${TAG#v}"
 BASE_URL="https://github.com/DataDog/supply-chain-firewall-plugins/releases/download/${TAG}"
 
 curl -fsSLO "${BASE_URL}/SHA256SUMS"
-curl -fsSLO "${BASE_URL}/datadog_scfw_poetry-${VERSION}-py3-none-any.whl"
+WHEEL="$(awk '$2 ~ /^datadog_scfw_poetry-.*-py3-none-any[.]whl$/ { print $2 }' SHA256SUMS)"
+
+curl -fsSLO "${BASE_URL}/LICENSE"
+curl -fsSLO "${BASE_URL}/NOTICE"
+curl -fsSLO "${BASE_URL}/${WHEEL}"
 curl -fsSLO "${BASE_URL}/plugin-datadog-scfw.cjs"
 curl -fsSLO "${BASE_URL}/pnpm-scfw-context.cjs"
 
@@ -35,7 +38,7 @@ sha256sum -c SHA256SUMS
 shasum -a 256 -c SHA256SUMS
 ```
 
-To verify a single downloaded asset instead of all three, filter `SHA256SUMS` before checking:
+To verify a single downloaded asset instead of the full release set, filter `SHA256SUMS` before checking:
 
 ```bash
 grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
@@ -45,7 +48,7 @@ grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
 
 - **Poetry**: install the verified wheel directly into Poetry's plugin environment:
   ```bash
-  poetry self add "./datadog_scfw_poetry-${VERSION}-py3-none-any.whl"
+  poetry self add "./${WHEEL}"
   ```
 - **Yarn Berry (2+)**: place `plugin-datadog-scfw.cjs` in your project or shared plugin directory and register it in `.yarnrc.yml`:
   ```yaml
@@ -57,18 +60,18 @@ grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
 
 ## Local development and packaging
 
-Run unit tests for all plugins:
+Build all release artifacts and generate/verify `dist/SHA256SUMS` (requires Python `build`, e.g. `python3 -m pip install build`):
+
+```bash
+./scripts/package-release.sh
+```
+
+Run unit tests for all plugins (install `poetry` and the built wheel via `python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl` before running the Poetry plugin tests):
 
 ```bash
 python3 -m unittest discover -s plugins/poetry/tests -v
 npm --prefix plugins/yarn test
 npm --prefix plugins/pnpm test
-```
-
-Build all release artifacts and generate/verify `dist/SHA256SUMS` (requires Python `build`, e.g. `python3 -m pip install build`):
-
-```bash
-./scripts/package-release.sh
 ```
 
 Run the repository license and OSPO compliance checks (requires Python 3.11+; CI runs Python 3.12, while the Poetry plugin itself supports Python 3.9+):

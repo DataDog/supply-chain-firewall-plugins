@@ -5,10 +5,12 @@
 
 """Datadog Supply Chain Firewall Registry plugin for Poetry."""
 
+from poetry.plugins.application_plugin import ApplicationPlugin
+
 __version__ = "0.0.1"
 
 
-class Plugin:
+class Plugin(ApplicationPlugin):
     """Minimal Poetry application plugin scaffold for Datadog SCFW Registry."""
 
     def activate(self, application) -> None:

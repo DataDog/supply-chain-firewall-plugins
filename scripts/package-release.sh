@@ -10,16 +10,24 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${REPO_ROOT}/dist"
 PYTHON="${PYTHON:-python3}"
 
+STAGING_DIR="$(mktemp -d)"
+trap 'rm -rf "${STAGING_DIR}"' EXIT
+
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
 
-"${PYTHON}" -m build --wheel --outdir "${DIST_DIR}" "${REPO_ROOT}/plugins/poetry"
+cp -R "${REPO_ROOT}/plugins/poetry" "${STAGING_DIR}/poetry"
+cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/NOTICE" "${STAGING_DIR}/poetry/"
+"${PYTHON}" -m build --wheel --outdir "${DIST_DIR}" "${STAGING_DIR}/poetry"
 
 npm --prefix "${REPO_ROOT}/plugins/yarn" run build
 cp "${REPO_ROOT}/plugins/yarn/dist/plugin-datadog-scfw.cjs" "${DIST_DIR}/plugin-datadog-scfw.cjs"
 
 npm --prefix "${REPO_ROOT}/plugins/pnpm" run build
 cp "${REPO_ROOT}/plugins/pnpm/dist/pnpm-scfw-context.cjs" "${DIST_DIR}/pnpm-scfw-context.cjs"
+
+cp "${REPO_ROOT}/LICENSE" "${DIST_DIR}/LICENSE"
+cp "${REPO_ROOT}/NOTICE" "${DIST_DIR}/NOTICE"
 
 if command -v sha256sum >/dev/null 2>&1; then
   HASH_CMD=(sha256sum)
