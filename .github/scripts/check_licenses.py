@@ -129,10 +129,8 @@ def _extract_pep508_name(requirement: str) -> str:
     return match.group(1) if match else stripped
 
 
-def check_plugin_manifests(
-    known_components: set[str], errors: list[str], repo_root: Path = REPO_ROOT
-) -> None:
-    pyproject_path = repo_root / "plugins/poetry/pyproject.toml"
+def check_plugin_manifests(known_components: set[str], errors: list[str]) -> None:
+    pyproject_path = REPO_ROOT / "plugins/poetry/pyproject.toml"
     if not pyproject_path.is_file():
         errors.append("Missing Poetry manifest: plugins/poetry/pyproject.toml")
     else:
@@ -162,7 +160,7 @@ def check_plugin_manifests(
                     )
 
     for rel_path in ("plugins/yarn/package.json", "plugins/pnpm/package.json"):
-        pkg_path = repo_root / rel_path
+        pkg_path = REPO_ROOT / rel_path
         if not pkg_path.is_file():
             errors.append(f"Missing Node manifest: {rel_path}")
             continue

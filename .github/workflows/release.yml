@@ -67,7 +67,7 @@ jobs:
           PY
 
       - name: Install Python build frontend and Poetry
-        run: python3 -m pip install --upgrade build poetry
+        run: python3 -m pip install --upgrade build "poetry>=2,<3"
 
       - name: Build release artifacts and SHA256SUMS
         run: ./scripts/package-release.sh

@@ -9,27 +9,24 @@ git clone https://github.com/DataDog/supply-chain-firewall-plugins.git
 cd supply-chain-firewall-plugins
 ```
 
-To package the Poetry wheel locally, install the Python `build` module in a virtual environment:
+Create a virtual environment and install `build` and `poetry` to package and test the Poetry plugin locally:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install build
+source .venv/bin/activate
+python3 -m pip install build "poetry>=2,<3"
 ```
 
 ## Testing and packaging
 
-Run unit tests for each plugin:
-
-```bash
-python3 -m unittest discover -s plugins/poetry/tests -v
-npm --prefix plugins/yarn test
-npm --prefix plugins/pnpm test
-```
-
-Build all release artifacts and verify `dist/SHA256SUMS`:
+Build all release artifacts, verify `dist/SHA256SUMS`, install the built Poetry plugin wheel, and run unit tests for each plugin:
 
 ```bash
 ./scripts/package-release.sh
+python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
+python3 -m unittest discover -s plugins/poetry/tests -v
+npm --prefix plugins/yarn test
+npm --prefix plugins/pnpm test
 ```
 
 Run the OSPO and license check before opening a pull request:
