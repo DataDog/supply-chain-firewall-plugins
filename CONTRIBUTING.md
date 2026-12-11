@@ -23,7 +23,7 @@ Build all release artifacts, verify `dist/SHA256SUMS`, install the built Poetry 
 
 ```bash
 ./scripts/package-release.sh
-python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
+python3 -m pip install --force-reinstall --no-deps dist/datadog_scfw_poetry-*.whl
 python3 -m unittest discover -s plugins/poetry/tests -v
 npm --prefix plugins/yarn test
 npm --prefix plugins/pnpm test

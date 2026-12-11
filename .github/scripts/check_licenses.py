@@ -83,6 +83,14 @@ def check_required_files(errors: list[str]) -> None:
         elif full_path.stat().st_size == 0:
             errors.append(f"Required OSPO file is empty: {rel_path}")
 
+    for filename in ("LICENSE", "NOTICE"):
+        root_file = REPO_ROOT / filename
+        poetry_file = REPO_ROOT / "plugins/poetry" / filename
+        if not poetry_file.is_file():
+            errors.append(f"Missing packaged Poetry license file: plugins/poetry/{filename}")
+        elif root_file.is_file() and poetry_file.read_bytes() != root_file.read_bytes():
+            errors.append(f"plugins/poetry/{filename} differs from repository root {filename}")
+
 
 def check_third_party_csv(errors: list[str]) -> set[str]:
     csv_path = REPO_ROOT / "LICENSE-3rdparty.csv"

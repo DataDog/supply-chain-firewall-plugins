@@ -14,11 +14,14 @@ All plugin artifacts are distributed exclusively as versioned assets attached to
 
 ## Installing from a pinned release
 
-Download the release assets and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksums before installing, and wire the plugin into your package manager.
+Create and switch into a new, empty directory outside your project before downloading release assets so existing `LICENSE` or `NOTICE` files in your project are not overwritten. Then download the release assets and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksums before installing, and wire the plugin into your package manager.
 
 ### 1. Download and verify SHA-256 checksums
 
 ```bash
+DOWNLOAD_DIR="$(mktemp -d)"
+cd "${DOWNLOAD_DIR}"
+
 TAG="v0.0.1"
 BASE_URL="https://github.com/DataDog/supply-chain-firewall-plugins/releases/download/${TAG}"
 
@@ -66,9 +69,11 @@ Build all release artifacts and generate/verify `dist/SHA256SUMS` (requires Pyth
 ./scripts/package-release.sh
 ```
 
-Run unit tests for all plugins (install `poetry` and the built wheel via `python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl` before running the Poetry plugin tests):
+Install Poetry 2.x and the rebuilt wheel, then run unit tests for all plugins:
 
 ```bash
+python3 -m pip install "poetry>=2,<3"
+python3 -m pip install --force-reinstall --no-deps dist/datadog_scfw_poetry-*.whl
 python3 -m unittest discover -s plugins/poetry/tests -v
 npm --prefix plugins/yarn test
 npm --prefix plugins/pnpm test
