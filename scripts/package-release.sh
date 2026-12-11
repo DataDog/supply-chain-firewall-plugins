@@ -13,6 +13,9 @@ PYTHON="${PYTHON:-python3}"
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
 
+cmp -s "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/plugins/poetry/LICENSE" || { echo "ERROR: plugins/poetry/LICENSE differs from root LICENSE" >&2; exit 1; }
+cmp -s "${REPO_ROOT}/NOTICE" "${REPO_ROOT}/plugins/poetry/NOTICE" || { echo "ERROR: plugins/poetry/NOTICE differs from root NOTICE" >&2; exit 1; }
+
 rm -rf "${REPO_ROOT}/plugins/poetry/build"
 "${PYTHON}" -m build --wheel --outdir "${DIST_DIR}" "${REPO_ROOT}/plugins/poetry"
 
