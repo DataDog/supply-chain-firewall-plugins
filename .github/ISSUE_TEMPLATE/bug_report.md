@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a problem with a Datadog Supply Chain Firewall plugin
+about: Report a problem with Supply Chain Firewall plugins
 title: ''
 labels: bug
 assignees: ''
@@ -22,10 +22,11 @@ assignees: ''
 <!--- What actually happened. Include any error messages or logs. --->
 
 ## Environment
-- Plugin (Poetry / Yarn Berry / pnpm):
-- Plugin release version:
-- Package manager version:
+- Plugin (Poetry, Yarn, pnpm):
+- Plugin version:
+- scfw version:
 - OS:
+- Package manager version:
 
 ## Additional context
 <!--- Anything else relevant, e.g. configuration, related issues. --->

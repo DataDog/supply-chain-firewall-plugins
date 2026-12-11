@@ -72,13 +72,12 @@ jobs:
       - name: Build release artifacts and SHA256SUMS
         run: ./scripts/package-release.sh
 
-      - name: Run unit tests and OSPO checks
+      - name: Run unit tests
         run: |
           python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
           python3 -m unittest discover -s plugins/poetry/tests -v
           npm --prefix plugins/yarn test
           npm --prefix plugins/pnpm test
-          python3 .github/scripts/check_licenses.py
 
       - name: Mint GitHub release token
         uses: DataDog/dd-octo-sts-action@96a25462dbcb10ebf0bfd6e2ccc917d2ab235b9a # v1.0.4

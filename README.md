@@ -79,12 +79,6 @@ npm --prefix plugins/yarn test
 npm --prefix plugins/pnpm test
 ```
 
-Run the repository license and OSPO compliance checks (requires Python 3.11+; CI runs Python 3.12, while the Poetry plugin itself supports Python 3.9+):
-
-```bash
-python3 .github/scripts/check_licenses.py
-```
-
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development, testing, and pull request guidelines.
