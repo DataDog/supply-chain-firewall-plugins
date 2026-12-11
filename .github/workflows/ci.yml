@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Run Poetry plugin unit tests
+        run: python3 -m unittest discover -s plugins/poetry/tests -v
+
+      - name: Run Yarn Berry plugin unit tests
+        run: npm --prefix plugins/yarn test
+
+      - name: Run pnpm hook unit tests
+        run: npm --prefix plugins/pnpm test
+
+      - name: Install Python build frontend
+        run: python3 -m pip install --upgrade build
+
+      - name: Build release artifacts and verify SHA256SUMS
+        run: |
+          ./scripts/package-release.sh
+          test -n "$(find dist -maxdepth 1 -name 'datadog_scfw_poetry-*.whl')"
+          test -f dist/plugin-datadog-scfw.cjs
+          test -f dist/pnpm-scfw-context.cjs
+          test -f dist/SHA256SUMS
+          (cd dist && sha256sum -c SHA256SUMS)
+
+  license-and-ospo-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify OSPO files, licenses, and headers
+        run: python3 .github/scripts/check_licenses.py

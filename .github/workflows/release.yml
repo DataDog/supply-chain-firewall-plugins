@@ -1,0 +1,98 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Required to mint a scoped OIDC token via octo-sts
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Verify release tag matches plugin manifest versions
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          if not tag.startswith("v"):
+              sys.exit(f"Release tag must start with 'v': {tag}")
+          expected = tag[1:]
+
+          with Path("plugins/poetry/pyproject.toml").open("rb") as f:
+              poetry_ver = tomllib.load(f)["project"]["version"]
+          yarn_ver = json.loads(Path("plugins/yarn/package.json").read_text())["version"]
+          pnpm_ver = json.loads(Path("plugins/pnpm/package.json").read_text())["version"]
+
+          mismatches = [
+              f"{name}={ver}"
+              for name, ver in (
+                  ("plugins/poetry/pyproject.toml", poetry_ver),
+                  ("plugins/yarn/package.json", yarn_ver),
+                  ("plugins/pnpm/package.json", pnpm_ver),
+              )
+              if ver != expected
+          ]
+          if mismatches:
+              sys.exit(f"Tag {tag} (version {expected}) does not match manifests: {', '.join(mismatches)}")
+          print(f"Verified all plugin manifests match release tag {tag}.")
+          PY
+
+      - name: Run unit tests and OSPO checks
+        run: |
+          python3 -m unittest discover -s plugins/poetry/tests -v
+          npm --prefix plugins/yarn test
+          npm --prefix plugins/pnpm test
+          python3 .github/scripts/check_licenses.py
+
+      - name: Install Python build frontend
+        run: python3 -m pip install --upgrade build
+
+      - name: Build release artifacts and SHA256SUMS
+        run: ./scripts/package-release.sh
+
+      - name: Mint GitHub release token
+        uses: DataDog/dd-octo-sts-action@96a25462dbcb10ebf0bfd6e2ccc917d2ab235b9a # v1.0.4
+        id: octo-sts
+        with:
+          scope: DataDog/supply-chain-firewall-plugins
+          policy: self.github.release.tags
+
+      - name: Create GitHub Release and upload assets
+        env:
+          GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          release_args=(--generate-notes --verify-tag)
+          if [[ "${TAG_NAME}" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
+          gh release create "${TAG_NAME}" dist/* "${release_args[@]}"

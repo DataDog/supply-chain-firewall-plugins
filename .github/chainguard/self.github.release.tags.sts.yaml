@@ -1,0 +1,12 @@
+# Policy for: .github/workflows/release.yml
+issuer: https://token.actions.githubusercontent.com
+subject_pattern: repo:DataDog/supply-chain-firewall-plugins:ref:refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
+
+claim_pattern:
+  event_name: push
+  job_workflow_ref: DataDog/supply-chain-firewall-plugins/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
+  ref: refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
+  repository: DataDog/supply-chain-firewall-plugins
+
+permissions:
+  contents: write
