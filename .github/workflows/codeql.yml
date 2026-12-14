@@ -42,3 +42,5 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: "/language:${{ matrix.language }}"
+          # Upload SARIF results to Code Scanning once the repository is public.
+          upload: ${{ github.event.repository.private && 'never' || 'always' }}
