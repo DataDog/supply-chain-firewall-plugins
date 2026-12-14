@@ -14,7 +14,7 @@ All plugin artifacts are distributed exclusively as versioned assets attached to
 
 ## Installing from a pinned release
 
-Create and switch into a persistent, empty directory outside your project before downloading release assets. This prevents overwriting existing `LICENSE` or `NOTICE` files in your project and keeps the local wheel path valid for Poetry (`poetry self add` records the wheel path in Poetry's system `pyproject.toml`). Then download the release assets and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksums before installing, and wire the plugin into your package manager.
+Create and switch into a clean, empty directory outside your project before downloading release assets so existing `LICENSE` or `NOTICE` files in your project are not overwritten. Then download the release assets and `SHA256SUMS` for a pinned version tag (for example, `v0.0.1`), verify the checksums before installing, and wire the plugin into your package manager.
 
 ### 1. Download and verify SHA-256 checksums
 
@@ -52,7 +52,7 @@ grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
 
 - **Poetry**: install the verified wheel directly into Poetry's plugin environment:
   ```bash
-  poetry self add "$(pwd)/${WHEEL}"
+  poetry self add "datadog-scfw-poetry @ ${BASE_URL}/${WHEEL}"
   ```
 - **Yarn Berry (2+)**: place `plugin-datadog-scfw.cjs` in your project or shared plugin directory and register it in `.yarnrc.yml`:
   ```yaml
