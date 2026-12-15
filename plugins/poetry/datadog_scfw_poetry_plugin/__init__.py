@@ -66,7 +66,7 @@ def _registry_url() -> str:
         if configured:
             return _normalize_registry(configured)
     except OSError:
-        pass
+        return DEFAULT_REGISTRY
     return DEFAULT_REGISTRY
 
 
