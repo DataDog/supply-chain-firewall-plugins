@@ -39,6 +39,8 @@ _SCP_REMOTE_RE = re.compile(r"^([^/?#@]+@)?(\[[0-9a-fA-F:]+\]|[^/:?#@]+):(.+)$")
 
 _ORIGINAL_SESSION_SEND: Any = None
 _HOOK_STATE: dict[str, str | None] = {"registry": None, "header": None, "auth": None}
+_ORIGINAL_POOL_ADD_REPOSITORY: Any = None
+_POOL_HOOK_STATE: dict[str, Any] = {"simple_url": None, "token": None, "certs": None}
 
 
 def _normalize_registry(value: str) -> str:
@@ -214,6 +216,8 @@ def _firewall_pypi(config: Any, simple_url: str, *, disable_cache: bool = False)
     from poetry.repositories.legacy_repository import LegacyRepository
 
     class FirewallPyPI(LegacyRepository):
+        _scfw_firewall_pypi = True
+
         # Without source details, packages are locked like PyPI's and installed from the "pypi" source.
         def package(self, *args: Any, **kwargs: Any) -> Any:
             return _as_pypi(super().package(*args, **kwargs))
@@ -222,6 +226,90 @@ def _firewall_pypi(config: Any, simple_url: str, *, disable_cache: bool = False)
             return _as_pypi(super()._package(*args, **kwargs))
 
     return FirewallPyPI(SOURCE_NAME, simple_url, config=config, disable_cache=disable_cache)
+
+
+def _build_replacement(
+    config: Any,
+    simple_url: str,
+    token: str,
+    *,
+    disable_cache: bool = False,
+    fallback_certs: dict[str, Any] | None = None,
+) -> Any:
+    replacement = _firewall_pypi(config, simple_url, disable_cache=disable_cache)
+    # Register under a plugin-private config name (never http-basic.PyPI) so secondary PyPiRepository
+    # instances cannot leak the token to pypi.org, while Poetry's installer still resolves TLS settings
+    # and neither authenticator falls back to the keyring for "PyPI".
+    merge_data: dict[str, Any] = {
+        "repositories": {_AUTH_NAME: {"url": simple_url}},
+        "http-basic": {_AUTH_NAME: {"username": "__token__", "password": token}},
+    }
+    certs = _pypi_certificates(config) or (dict(fallback_certs) if fallback_certs else {})
+    if certs:
+        merge_data["certificates"] = {_AUTH_NAME: certs}
+    if hasattr(config, "merge"):
+        config.merge(merge_data)
+    authenticator = getattr(replacement, "_authenticator", None)
+    if authenticator is not None:
+        # Poetry 2.x caches configured_repositories via @atomic_cached_property in __dict__;
+        # Poetry 1.x used _configured_repositories. Evict both so the stale "PyPI" entry is dropped.
+        authenticator.__dict__.pop("configured_repositories", None)
+        authenticator._configured_repositories = None
+        if hasattr(authenticator, "add_repository"):
+            authenticator.add_repository(_AUTH_NAME, simple_url)
+        if hasattr(authenticator, "reset_credentials_cache"):
+            authenticator.reset_credentials_cache()
+        elif hasattr(authenticator, "get_repository_config_for_url") and hasattr(
+            authenticator.get_repository_config_for_url, "cache_clear"
+        ):
+            authenticator.get_repository_config_for_url.cache_clear()
+    return replacement
+
+
+def _clear_pool_hook() -> None:
+    _POOL_HOOK_STATE["simple_url"] = None
+    _POOL_HOOK_STATE["token"] = None
+    _POOL_HOOK_STATE["certs"] = None
+
+
+def _add_repository_with_scfw(self: Any, repository: Any, *args: Any, **kwargs: Any) -> Any:
+    simple_url = _POOL_HOOK_STATE["simple_url"]
+    token = _POOL_HOOK_STATE["token"]
+    if (
+        simple_url
+        and token
+        and getattr(repository, "name", "").lower() == "pypi"
+        and not getattr(repository, "_scfw_firewall_pypi", False)
+    ):
+        repo_auth = getattr(repository, "_authenticator", None)
+        config = getattr(repository, "_config", None) or getattr(repo_auth, "_config", None)
+        if config is None:
+            from poetry.config.config import Config
+
+            config = Config.create()
+        disable_cache = bool(getattr(repository, "_disable_cache", False))
+        repository = _build_replacement(
+            config,
+            simple_url,
+            token,
+            disable_cache=disable_cache,
+            fallback_certs=_POOL_HOOK_STATE["certs"],
+        )
+    return _ORIGINAL_POOL_ADD_REPOSITORY(self, repository, *args, **kwargs)
+
+
+def _install_pool_hook(simple_url: str, token: str, certs: dict[str, Any]) -> None:
+    global _ORIGINAL_POOL_ADD_REPOSITORY
+    _POOL_HOOK_STATE["simple_url"] = simple_url
+    _POOL_HOOK_STATE["token"] = token
+    _POOL_HOOK_STATE["certs"] = dict(certs)
+    if _ORIGINAL_POOL_ADD_REPOSITORY is None:
+        try:
+            from poetry.repositories.repository_pool import RepositoryPool
+        except ImportError:
+            return
+        _ORIGINAL_POOL_ADD_REPOSITORY = RepositoryPool.add_repository
+        RepositoryPool.add_repository = _add_repository_with_scfw  # type: ignore[method-assign]
 
 
 def _replace_pypi(pool: Any, replacement: Any) -> None:
@@ -254,6 +342,7 @@ class Plugin(ApplicationPlugin):
         from poetry.console.commands.publish import PublishCommand
         from poetry.console.commands.self.self_command import SelfCommand
 
+        _clear_pool_hook()
         # Managing Poetry itself never depends on the registry, and publishing never gets the registry's token.
         if not isinstance(command, Command) or isinstance(command, (SelfCommand, PublishCommand)):
             return
@@ -268,29 +357,11 @@ class Plugin(ApplicationPlugin):
         registry = _canonicalize_url(_registry_url())
         simple_url = registry + "simple/"
         disable_cache = bool(getattr(pool.repository("pypi"), "_disable_cache", False))
-        replacement = _firewall_pypi(poetry.config, simple_url, disable_cache=disable_cache)
-        # Register under a plugin-private config name (never http-basic.PyPI) so secondary PyPiRepository
-        # instances cannot leak the token to pypi.org, while Poetry's installer still resolves TLS settings
-        # and neither authenticator falls back to the keyring for "PyPI".
-        merge_data: dict[str, Any] = {
-            "repositories": {_AUTH_NAME: {"url": simple_url}},
-            "http-basic": {_AUTH_NAME: {"username": "__token__", "password": token}},
-        }
         certs = _pypi_certificates(poetry.config)
-        if certs:
-            merge_data["certificates"] = {_AUTH_NAME: certs}
-        poetry.config.merge(merge_data)
-        authenticator = getattr(replacement, "_authenticator", None)
-        if authenticator is not None:
-            authenticator._configured_repositories = None
-            if hasattr(authenticator, "add_repository"):
-                authenticator.add_repository(_AUTH_NAME, simple_url)
-            if hasattr(authenticator, "get_repository_config_for_url") and hasattr(
-                authenticator.get_repository_config_for_url, "cache_clear"
-            ):
-                authenticator.get_repository_config_for_url.cache_clear()
+        replacement = _build_replacement(poetry.config, simple_url, token, disable_cache=disable_cache)
         project_file = getattr(poetry, "file", None)
         project_path = getattr(project_file, "path", None)
         project_dir = str(project_path.parent) if project_path is not None else None
         _install_context_hook(registry, _context_header(project_dir), _basic_auth(token))
+        _install_pool_hook(simple_url, token, certs)
         _replace_pypi(pool, replacement)

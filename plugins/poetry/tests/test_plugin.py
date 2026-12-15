@@ -15,7 +15,9 @@ import sys
 import tempfile
 import types
 from typing import Any
+from contextlib import contextmanager
 import unittest
+from unittest import mock
 
 import requests
 
@@ -191,6 +193,53 @@ def _make_fake_git(tmp_path: Path, output: str, exit_code: int = 0) -> str:
 
 
 class PluginIntegrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from poetry.repositories.repository_pool import RepositoryPool
+
+        self._orig_env = os.environ.copy()
+        self._orig_send = requests.Session.send
+        self._orig_add_repository = RepositoryPool.add_repository
+
+    def tearDown(self) -> None:
+        from poetry.repositories.repository_pool import RepositoryPool
+        import datadog_scfw_poetry_plugin
+
+        os.environ.clear()
+        os.environ.update(self._orig_env)
+        requests.Session.send = self._orig_send  # type: ignore[method-assign]
+        RepositoryPool.add_repository = self._orig_add_repository  # type: ignore[method-assign]
+        datadog_scfw_poetry_plugin._ORIGINAL_SESSION_SEND = None
+        datadog_scfw_poetry_plugin._HOOK_STATE["registry"] = None
+        datadog_scfw_poetry_plugin._HOOK_STATE["header"] = None
+        datadog_scfw_poetry_plugin._HOOK_STATE["auth"] = None
+        datadog_scfw_poetry_plugin._ORIGINAL_POOL_ADD_REPOSITORY = None
+        datadog_scfw_poetry_plugin._clear_pool_hook()
+
+    def _route_real_command(self, config: Any, pool: Any, token: str = "ddpat_integration") -> _FakeIO:
+        from poetry.console.commands.command import Command
+        import datadog_scfw_poetry_plugin
+
+        os.environ["SCFW_REGISTRY_TOKEN"] = token
+
+        class _TestCommand(Command):
+            name = "scfw-test"
+
+            def __init__(self, poetry_obj: Any) -> None:
+                self._test_poetry = poetry_obj
+
+            @property
+            def poetry(self) -> Any:
+                return self._test_poetry
+
+            def handle(self) -> int:
+                return 0
+
+        poetry_obj = types.SimpleNamespace(config=config, pool=pool, file=None)
+        io = _FakeIO()
+        event = types.SimpleNamespace(command=_TestCommand(poetry_obj), io=io)
+        datadog_scfw_poetry_plugin.Plugin()._on_command(event, "console.command", None)
+        return io
+
     def test_version(self) -> None:
         import datadog_scfw_poetry_plugin
 
@@ -221,6 +270,144 @@ class PluginIntegrationTests(unittest.TestCase):
         self.assertEqual(len(loaded), 1)
 
         manager.activate(Application())
+
+    def test_evicts_cached_configured_repositories_and_skips_pypi_keyring_lookup(self) -> None:
+        from poetry.config.config import Config
+        from poetry.repositories.pypi_repository import PyPiRepository
+        from poetry.repositories.repository_pool import RepositoryPool
+
+        simple_url = "https://api.datadoghq.com/api/v2/scfw/registry/pypi-proxy/simple/"
+        config = Config()
+        config.merge({"certificates": {"PyPI": {"cert": "/etc/ssl/custom-ca.pem"}}})
+        pool = RepositoryPool(repositories=[PyPiRepository(config=config)], config=config)
+
+        io = self._route_real_command(config, pool, token="ddpat_no_keyring")
+        self.assertEqual(io.errors, [])
+
+        replacement = pool.repository("pypi")
+        authenticator = replacement._authenticator
+        self.assertEqual(replacement.url, simple_url.rstrip("/"))
+        self.assertNotIn("PyPI", authenticator.configured_repositories)
+        self.assertIn("datadog-scfw-pypi", authenticator.configured_repositories)
+
+        selected = authenticator.get_repository_config_for_url(simple_url)
+        self.assertIsNotNone(selected)
+        self.assertEqual(selected.name, "datadog-scfw-pypi")
+
+        fake_keyring = mock.Mock()
+        fake_keyring.get_password.side_effect = AssertionError("must not query keyring for PyPI")
+        fake_keyring.get_credential.side_effect = AssertionError("must not query keyring for PyPI")
+        authenticator._password_manager.__dict__["use_keyring"] = True
+        authenticator._password_manager.__dict__["keyring"] = fake_keyring
+
+        with mock.patch.object(
+            authenticator._password_manager,
+            "get_http_auth",
+            wraps=authenticator._password_manager.get_http_auth,
+        ) as get_http_auth:
+            credential = authenticator.get_credentials_for_url(simple_url)
+
+        self.assertEqual(credential.username, "__token__")
+        self.assertEqual(credential.password, "ddpat_no_keyring")
+        get_http_auth.assert_called_once_with("datadog-scfw-pypi")
+
+        certs = authenticator.get_certs_for_url(simple_url)
+        self.assertEqual(str(certs.cert), "/etc/ssl/custom-ca.pem")
+
+    def test_routes_isolated_builder_and_sdist_metadata_pools_through_scfw(self) -> None:
+        from build import ProjectBuilder
+        from poetry.config.config import Config
+        from poetry.console.commands.publish import PublishCommand
+        from poetry.factory import Factory
+        from poetry.repositories.pypi_repository import PyPiRepository
+        from poetry.repositories.repository_pool import RepositoryPool
+        from poetry.utils import isolated_build
+        import datadog_scfw_poetry_plugin
+
+        simple_url = "https://api.datadoghq.com/api/v2/scfw/registry/pypi-proxy/simple/"
+        config = Config()
+        config.merge({"certificates": {"PyPI": {"cert": "/etc/ssl/custom-ca.pem"}}})
+        pool = RepositoryPool(repositories=[PyPiRepository(config=config)], config=config)
+
+        io = self._route_real_command(config, pool, token="ddpat_isolated")
+        self.assertEqual(io.errors, [])
+
+        captured_pools: list[RepositoryPool] = []
+
+        class _FakeIsolatedEnv:
+            def __init__(self, env: Any, isolated_pool: RepositoryPool) -> None:
+                captured_pools.append(isolated_pool)
+
+            def install(self, requirements: Any, *, constraints: Any = None) -> None:
+                pass
+
+        class _FakeBuilder:
+            build_system_requires: set[str] = set()
+
+            def get_requires_for_build(self, distribution: str) -> set[str]:
+                return set()
+
+        @contextmanager
+        def _fake_ephemeral_env(*args: Any, **kwargs: Any) -> Any:
+            yield types.SimpleNamespace(python=Path(sys.executable))
+
+        # Path 1: isolated_builder() inside a Poetry project (poetry build / in-project sdist inspection)
+        # recreates the project's Poetry instance via Factory().create_poetry().pool -> Factory.create_pool.
+        def _fake_create_poetry(self_factory: Any) -> Any:
+            return types.SimpleNamespace(pool=Factory.create_pool(Config(), sources=()))
+
+        with (
+            mock.patch.object(Factory, "create_poetry", _fake_create_poetry),
+            mock.patch.object(isolated_build, "ephemeral_environment", _fake_ephemeral_env),
+            mock.patch.object(isolated_build, "IsolatedEnv", _FakeIsolatedEnv),
+            mock.patch.object(ProjectBuilder, "from_isolated_env", return_value=_FakeBuilder()),
+        ):
+            with isolated_build.isolated_builder(Path("."), "wheel"):
+                pass
+
+        # Path 2: isolated_builder() fallback when Factory().create_poetry() raises RuntimeError
+        # (sdist metadata inspection or -P invoked outside a project cwd).
+        with (
+            mock.patch.object(Factory, "create_poetry", side_effect=RuntimeError("no project")),
+            mock.patch.object(isolated_build, "ephemeral_environment", _fake_ephemeral_env),
+            mock.patch.object(isolated_build, "IsolatedEnv", _FakeIsolatedEnv),
+            mock.patch.object(ProjectBuilder, "from_isolated_env", return_value=_FakeBuilder()),
+        ):
+            with isolated_build.isolated_builder(Path("."), "wheel"):
+                pass
+
+        self.assertEqual(len(captured_pools), 2)
+        for isolated_pool in captured_pools:
+            self.assertTrue(isolated_pool.has_repository("pypi"))
+            pypi_repo = isolated_pool.repository("pypi")
+            self.assertEqual(pypi_repo.url, simple_url.rstrip("/"))
+            self.assertTrue(getattr(pypi_repo, "_scfw_firewall_pypi", False))
+            self.assertEqual(
+                pypi_repo._authenticator.get_repository_config_for_url(simple_url).name,
+                "datadog-scfw-pypi",
+            )
+            fake_keyring = mock.Mock()
+            fake_keyring.get_password.side_effect = AssertionError("must not query keyring for PyPI")
+            fake_keyring.get_credential.side_effect = AssertionError("must not query keyring for PyPI")
+            pypi_repo._authenticator._password_manager.__dict__["use_keyring"] = True
+            pypi_repo._authenticator._password_manager.__dict__["keyring"] = fake_keyring
+            cred = pypi_repo._authenticator.get_credentials_for_url(simple_url)
+            self.assertEqual((cred.username, cred.password), ("__token__", "ddpat_isolated"))
+            self.assertEqual(str(pypi_repo._authenticator.get_certs_for_url(simple_url).cert), "/etc/ssl/custom-ca.pem")
+
+        # A project pool that replaced PyPI with its own primary source must remain PyPI-free.
+        custom_only_pool = Factory.create_pool(
+            Config(),
+            sources=[{"name": "corp", "url": "https://corp.example/simple/", "priority": "primary"}],
+        )
+        self.assertFalse(custom_only_pool.has_repository("pypi"))
+
+        # Skipped commands (e.g. PublishCommand) clear pool routing so subsequent pools stay unrouted.
+        publish_event = types.SimpleNamespace(command=PublishCommand(), io=_FakeIO())
+        datadog_scfw_poetry_plugin.Plugin()._on_command(publish_event, "console.command", None)
+        unrouted_pool = RepositoryPool(repositories=[PyPiRepository()])
+        self.assertEqual(unrouted_pool.repository("pypi").url, "https://pypi.org/simple/")
+        self.assertFalse(getattr(unrouted_pool.repository("pypi"), "_scfw_firewall_pypi", False))
 
 
 class PluginBehaviorTests(unittest.TestCase):
@@ -286,6 +473,8 @@ class PluginBehaviorTests(unittest.TestCase):
         self.plugin_mod._HOOK_STATE["registry"] = None
         self.plugin_mod._HOOK_STATE["header"] = None
         self.plugin_mod._HOOK_STATE["auth"] = None
+        self.plugin_mod._ORIGINAL_POOL_ADD_REPOSITORY = None
+        self.plugin_mod._clear_pool_hook()
 
         for mod_name, prev in self._saved_modules.items():
             if prev is _MISSING:
@@ -683,6 +872,7 @@ class PluginBehaviorTests(unittest.TestCase):
 
         class _FakeAuthenticator:
             def __init__(self) -> None:
+                self.configured_repositories: dict[str, str] = {"PyPI": "stale"}
                 self._configured_repositories: dict[str, str] | None = {"PyPI": "stale"}
                 self.added: list[tuple[str, str]] = []
                 self.cleared = False
@@ -697,6 +887,7 @@ class PluginBehaviorTests(unittest.TestCase):
                 self.cleared = True
 
             def add_repository(self, name: str, url: str) -> None:
+                assert "configured_repositories" not in self.__dict__, "must evict cached_property before re-registering"
                 assert self._configured_repositories is None, "must drop stale PyPI entry before re-registering"
                 self.added.append((name, url))
 
