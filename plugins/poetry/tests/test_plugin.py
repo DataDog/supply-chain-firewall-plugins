@@ -409,6 +409,35 @@ class PluginIntegrationTests(unittest.TestCase):
         self.assertEqual(unrouted_pool.repository("pypi").url, "https://pypi.org/simple/")
         self.assertFalse(getattr(unrouted_pool.repository("pypi"), "_scfw_firewall_pypi", False))
 
+    def test_preserves_in_memory_pypi_repository_from_packages(self) -> None:
+        from poetry.config.config import Config
+        from poetry.core.constraints.version import Version
+        from poetry.core.packages.package import Package
+        from poetry.repositories.pypi_repository import PyPiRepository
+        from poetry.repositories.repository import Repository
+        from poetry.repositories.repository_pool import RepositoryPool
+
+        config = Config()
+        pool = RepositoryPool(repositories=[PyPiRepository(config=config)], config=config)
+
+        io = self._route_real_command(config, pool, token="ddpat_lockfile")
+        self.assertEqual(io.errors, [])
+
+        locked_pkg = Package("requests", "2.32.0")
+        with mock.patch.object(
+            requests.Session,
+            "send",
+            side_effect=AssertionError("in-memory lockfile pool must not make HTTP requests"),
+        ):
+            locked_pool = RepositoryPool.from_packages([locked_pkg], config)
+            locked_repo = locked_pool.repository("pypi")
+            self.assertIs(type(locked_repo), Repository)
+            self.assertIsNone(getattr(locked_repo, "url", None))
+            self.assertFalse(getattr(locked_repo, "_scfw_firewall_pypi", False))
+            self.assertTrue(locked_repo.has_package(locked_pkg))
+            resolved = locked_pool.package("requests", Version.parse("2.32.0"))
+            self.assertEqual(resolved, locked_pkg)
+
 
 class PluginBehaviorTests(unittest.TestCase):
     def setUp(self) -> None:

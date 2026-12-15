@@ -279,6 +279,7 @@ def _add_repository_with_scfw(self: Any, repository: Any, *args: Any, **kwargs: 
         simple_url
         and token
         and getattr(repository, "name", "").lower() == "pypi"
+        and getattr(repository, "url", None)
         and not getattr(repository, "_scfw_firewall_pypi", False)
     ):
         repo_auth = getattr(repository, "_authenticator", None)
