@@ -16,14 +16,14 @@ mkdir -p "${DIST_DIR}"
 cmp -s "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/plugins/poetry/LICENSE" || { echo "ERROR: plugins/poetry/LICENSE differs from root LICENSE" >&2; exit 1; }
 cmp -s "${REPO_ROOT}/NOTICE" "${REPO_ROOT}/plugins/poetry/NOTICE" || { echo "ERROR: plugins/poetry/NOTICE differs from root NOTICE" >&2; exit 1; }
 
-rm -rf "${REPO_ROOT}/plugins/poetry/build"
+rm -rf "${REPO_ROOT}/plugins/poetry/build" "${REPO_ROOT}"/plugins/poetry/*.egg-info
 "${PYTHON}" -m build --wheel --outdir "${DIST_DIR}" "${REPO_ROOT}/plugins/poetry"
 
 npm --prefix "${REPO_ROOT}/plugins/yarn" run build
-cp "${REPO_ROOT}/plugins/yarn/dist/plugin-datadog-scfw.cjs" "${DIST_DIR}/plugin-datadog-scfw.cjs"
+cp "${REPO_ROOT}/plugins/yarn/dist/datadog_scfw_yarn_plugin.cjs" "${DIST_DIR}/datadog_scfw_yarn_plugin.cjs"
 
 npm --prefix "${REPO_ROOT}/plugins/pnpm" run build
-cp "${REPO_ROOT}/plugins/pnpm/dist/pnpm-scfw-context.cjs" "${DIST_DIR}/pnpm-scfw-context.cjs"
+cp "${REPO_ROOT}/plugins/pnpm/dist/datadog_scfw_pnpm_plugin.cjs" "${DIST_DIR}/datadog_scfw_pnpm_plugin.cjs"
 
 cp "${REPO_ROOT}/LICENSE" "${DIST_DIR}/LICENSE"
 cp "${REPO_ROOT}/NOTICE" "${DIST_DIR}/NOTICE"

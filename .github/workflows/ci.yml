@@ -40,9 +40,9 @@ jobs:
       - name: Build release artifacts and verify SHA256SUMS
         run: |
           ./scripts/package-release.sh
-          test -n "$(find dist -maxdepth 1 -name 'datadog_scfw_poetry-*.whl')"
-          test -f dist/plugin-datadog-scfw.cjs
-          test -f dist/pnpm-scfw-context.cjs
+          test -n "$(find dist -maxdepth 1 -name 'datadog_scfw_poetry_plugin-*.whl')"
+          test -f dist/datadog_scfw_yarn_plugin.cjs
+          test -f dist/datadog_scfw_pnpm_plugin.cjs
           test -f dist/LICENSE
           test -f dist/NOTICE
           test -f dist/SHA256SUMS
@@ -51,7 +51,7 @@ jobs:
           import zipfile
           from pathlib import Path
 
-          wheel = next(Path("dist").glob("datadog_scfw_poetry-*.whl"))
+          wheel = next(Path("dist").glob("datadog_scfw_poetry_plugin-*.whl"))
           with zipfile.ZipFile(wheel) as zf:
               names = zf.namelist()
           assert any(n.endswith("/licenses/LICENSE") for n in names), f"LICENSE missing from {wheel.name}: {names}"
@@ -60,7 +60,7 @@ jobs:
 
       - name: Install built Poetry plugin wheel and run Poetry plugin tests
         run: |
-          python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
+          python3 -m pip install --no-deps dist/datadog_scfw_poetry_plugin-*.whl
           python3 -m unittest discover -s plugins/poetry/tests -v
 
       - name: Run Yarn Berry plugin unit tests
