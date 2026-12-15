@@ -1,11 +1,11 @@
 {
-  "name": "pnpm-scfw-context",
+  "name": "datadog_scfw_pnpm_plugin",
   "version": "0.0.1",
   "private": true,
   "description": "Global pnpm hook for Datadog Supply Chain Firewall Registry",
   "license": "Apache-2.0",
   "scripts": {
-    "build": "node -e \"const fs = require('node:fs'); fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/pnpm-scfw-context.cjs', 'dist/pnpm-scfw-context.cjs');\"",
+    "build": "node -e \"const fs = require('node:fs'); fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/datadog_scfw_pnpm_plugin.cjs', 'dist/datadog_scfw_pnpm_plugin.cjs');\"",
     "test": "node --test tests/*.test.cjs"
   }
 }
