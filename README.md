@@ -53,7 +53,7 @@ grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
 - **Poetry**: install the verified local wheel directly into Poetry's environment (see [Poetry's plugin documentation](https://python-poetry.org/docs/plugins/#using-plugins)):
   - If Poetry was installed with `pipx`:
     ```bash
-    pipx inject --pip-args="--force-reinstall --no-deps" poetry "./${WHEEL}"
+    pipx inject --force --pip-args="--force-reinstall --no-deps" poetry "./${WHEEL}"
     ```
   - If Poetry was installed with `pip` or inside a virtual environment (using Poetry's Python interpreter):
     ```bash
