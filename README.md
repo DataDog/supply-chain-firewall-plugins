@@ -88,6 +88,7 @@ Python Poetry application plugin (`poetry.application.plugin` entry point `datad
 - Swaps the project's `pypi` repository for `<registry>simple/` at the same priority while clearing package source attributes so `poetry.lock` preserves standard PyPI entries.
 - Authenticates with HTTP Basic (`username = "__token__"`, `password` read from `SCFW_REGISTRY_TOKEN` or `~/.config/datadog-scfw/poetry-token`) against `/api/v2/scfw/registry/pypi-proxy/`.
 - Attaches `X-SCFW` via `requests.Session.send` only on requests targeting the configured SCFW registry URL and strips `X-SCFW` on non-matching URLs (such as 307 redirects to `files.pythonhosted.org`).
+- Reports the Poetry project directory (`poetry.file.path.parent`) as `cwd` and resolves `repository_url` from it (including when invoked from another directory with `-P`).
 
 Configuration environment variables / files (in precedence order):
 

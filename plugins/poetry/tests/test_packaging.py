@@ -14,9 +14,12 @@ import unittest
 import zipfile
 
 try:
-    import tomllib
+    import tomllib  # type: ignore[import-not-found]
 except ModuleNotFoundError:  # Python < 3.11
-    import tomli as tomllib  # type: ignore[no-redef]
+    try:
+        import tomli as tomllib  # type: ignore[import-not-found,no-redef]
+    except ModuleNotFoundError:
+        tomllib = None  # type: ignore[assignment]
 
 
 _POETRY_DIR = Path(__file__).resolve().parent.parent
@@ -65,44 +68,48 @@ class PackagingTests(unittest.TestCase):
     def test_pyproject_license_parity_and_wheel_build(self) -> None:
         pyproject_path = _POETRY_DIR / "pyproject.toml"
         module_path = _POETRY_DIR / "datadog_scfw_poetry_plugin" / "__init__.py"
-
-        pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-        project = pyproject["project"]
-        self.assertEqual(project["name"], "datadog_scfw_poetry_plugin")
-        version = project["version"]
-        self.assertEqual(
-            project["entry-points"]["poetry.application.plugin"],
-            {"datadog-scfw": "datadog_scfw_poetry_plugin:Plugin"},
-        )
-
         init_source = module_path.read_text(encoding="utf-8")
-        self.assertIn(f'__version__ = "{version}"', init_source)
+
+        if tomllib is not None:
+            pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+            project = pyproject["project"]
+            self.assertEqual(project["name"], "datadog_scfw_poetry_plugin")
+            version = project["version"]
+            self.assertEqual(
+                project["entry-points"]["poetry.application.plugin"],
+                {"datadog-scfw": "datadog_scfw_poetry_plugin:Plugin"},
+            )
+            self.assertIn(f'__version__ = "{version}"', init_source)
+        else:
+            import datadog_scfw_poetry_plugin
+
+            version = datadog_scfw_poetry_plugin.__version__
 
         self.assertEqual((_POETRY_DIR / "LICENSE").read_bytes(), (_REPO_ROOT / "LICENSE").read_bytes())
         self.assertEqual((_POETRY_DIR / "NOTICE").read_bytes(), (_REPO_ROOT / "NOTICE").read_bytes())
 
+        existed_build = (_POETRY_DIR / "build").exists()
+        existing_egg_infos = set(_POETRY_DIR.glob("*.egg-info"))
+
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            src_dir = tmp_path / "src"
-            pkg_dir = src_dir / "datadog_scfw_poetry_plugin"
-            pkg_dir.mkdir(parents=True)
-            shutil.copy2(pyproject_path, src_dir / "pyproject.toml")
-            shutil.copy2(_POETRY_DIR / "LICENSE", src_dir / "LICENSE")
-            shutil.copy2(_POETRY_DIR / "NOTICE", src_dir / "NOTICE")
-            shutil.copy2(module_path, pkg_dir / "__init__.py")
-
-            out_dir = tmp_path / "dist"
+            out_dir = Path(tmp) / "dist"
             out_dir.mkdir()
-            subprocess.run(
-                [sys.executable, "-m", "build", "--wheel", "--outdir", str(out_dir), str(src_dir)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
+            try:
+                subprocess.run(
+                    [sys.executable, "-m", "build", "--wheel", "--outdir", str(out_dir), str(_POETRY_DIR)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
 
-            wheels = list(out_dir.glob("*.whl"))
-            self.assertEqual(len(wheels), 1)
-            self._assert_wheel_contents(wheels[0], version)
+                wheels = list(out_dir.glob("*.whl"))
+                self.assertEqual(len(wheels), 1)
+                self._assert_wheel_contents(wheels[0], version)
+            finally:
+                if not existed_build:
+                    shutil.rmtree(_POETRY_DIR / "build", ignore_errors=True)
+                for egg_info in set(_POETRY_DIR.glob("*.egg-info")) - existing_egg_infos:
+                    shutil.rmtree(egg_info, ignore_errors=True)
 
 
 if __name__ == "__main__":
