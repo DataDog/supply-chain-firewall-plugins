@@ -7,6 +7,7 @@ claim_pattern:
   job_workflow_ref: DataDog/supply-chain-firewall-plugins/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
   ref: refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
   repository: DataDog/supply-chain-firewall-plugins
+  workflow_ref: DataDog/supply-chain-firewall-plugins/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?
 
 permissions:
   contents: write
