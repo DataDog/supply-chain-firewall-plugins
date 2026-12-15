@@ -53,11 +53,11 @@ grep "pnpm-scfw-context.cjs" SHA256SUMS | sha256sum -c -
 - **Poetry**: install the verified local wheel directly into Poetry's environment (see [Poetry's plugin documentation](https://python-poetry.org/docs/plugins/#using-plugins)):
   - If Poetry was installed with `pipx`:
     ```bash
-    pipx inject poetry "./${WHEEL}"
+    pipx inject --pip-args="--force-reinstall --no-deps" poetry "./${WHEEL}"
     ```
   - If Poetry was installed with `pip` or inside a virtual environment (using Poetry's Python interpreter):
     ```bash
-    python3 -m pip install --no-deps "./${WHEEL}"
+    python3 -m pip install --force-reinstall --no-deps "./${WHEEL}"
     ```
   Installing the verified local wheel directly avoids re-fetching from the network after checksum verification and avoids Poetry 2.x `poetry self add` issues with local `.whl` paths.
 - **Yarn Berry (2+)**: place `plugin-datadog-scfw.cjs` in your project or shared plugin directory and register it in `.yarnrc.yml`:
