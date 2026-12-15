@@ -1,0 +1,11 @@
+{
+  "name": "plugin-datadog-scfw",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Yarn Berry plugin for Datadog Supply Chain Firewall Registry",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node -e \"const fs = require('node:fs'); fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/plugin-datadog-scfw.cjs', 'dist/plugin-datadog-scfw.cjs');\"",
+    "test": "node --test tests/*.test.cjs"
+  }
+}

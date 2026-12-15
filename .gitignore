@@ -1,0 +1,10 @@
+dist/
+build/
+*.egg-info/
+*.whl
+__pycache__/
+.pytest_cache/
+node_modules/
+.venv/
+.DS_Store
+.oss-readiness

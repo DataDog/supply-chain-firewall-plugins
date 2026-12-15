@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install Python build frontend and Poetry
+        run: python3 -m pip install --upgrade build "poetry>=2,<3"
+
+      - name: Build release artifacts and verify SHA256SUMS
+        run: |
+          ./scripts/package-release.sh
+          test -n "$(find dist -maxdepth 1 -name 'datadog_scfw_poetry-*.whl')"
+          test -f dist/plugin-datadog-scfw.cjs
+          test -f dist/pnpm-scfw-context.cjs
+          test -f dist/LICENSE
+          test -f dist/NOTICE
+          test -f dist/SHA256SUMS
+          (cd dist && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          wheel = next(Path("dist").glob("datadog_scfw_poetry-*.whl"))
+          with zipfile.ZipFile(wheel) as zf:
+              names = zf.namelist()
+          assert any(n.endswith("/licenses/LICENSE") for n in names), f"LICENSE missing from {wheel.name}: {names}"
+          assert any(n.endswith("/licenses/NOTICE") for n in names), f"NOTICE missing from {wheel.name}: {names}"
+          PY
+
+      - name: Install built Poetry plugin wheel and run Poetry plugin tests
+        run: |
+          python3 -m pip install --no-deps dist/datadog_scfw_poetry-*.whl
+          python3 -m unittest discover -s plugins/poetry/tests -v
+
+      - name: Run Yarn Berry plugin unit tests
+        run: npm --prefix plugins/yarn test
+
+      - name: Run pnpm hook unit tests
+        run: npm --prefix plugins/pnpm test
