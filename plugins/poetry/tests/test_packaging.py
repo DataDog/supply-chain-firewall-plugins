@@ -88,28 +88,26 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual((_POETRY_DIR / "LICENSE").read_bytes(), (_REPO_ROOT / "LICENSE").read_bytes())
         self.assertEqual((_POETRY_DIR / "NOTICE").read_bytes(), (_REPO_ROOT / "NOTICE").read_bytes())
 
-        existed_build = (_POETRY_DIR / "build").exists()
-        existing_egg_infos = set(_POETRY_DIR.glob("*.egg-info"))
-
         with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp) / "dist"
+            tmp_path = Path(tmp)
+            src_dir = tmp_path / "poetry"
+            shutil.copytree(
+                _POETRY_DIR,
+                src_dir,
+                ignore=shutil.ignore_patterns("build", "*.egg-info", "__pycache__", "dist"),
+            )
+            out_dir = tmp_path / "dist"
             out_dir.mkdir()
-            try:
-                subprocess.run(
-                    [sys.executable, "-m", "build", "--wheel", "--outdir", str(out_dir), str(_POETRY_DIR)],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
+            subprocess.run(
+                [sys.executable, "-m", "build", "--wheel", "--outdir", str(out_dir), str(src_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
-                wheels = list(out_dir.glob("*.whl"))
-                self.assertEqual(len(wheels), 1)
-                self._assert_wheel_contents(wheels[0], version)
-            finally:
-                if not existed_build:
-                    shutil.rmtree(_POETRY_DIR / "build", ignore_errors=True)
-                for egg_info in set(_POETRY_DIR.glob("*.egg-info")) - existing_egg_infos:
-                    shutil.rmtree(egg_info, ignore_errors=True)
+            wheels = list(out_dir.glob("*.whl"))
+            self.assertEqual(len(wheels), 1)
+            self._assert_wheel_contents(wheels[0], version)
 
 
 if __name__ == "__main__":
