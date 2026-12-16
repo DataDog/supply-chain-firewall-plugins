@@ -1,0 +1,80 @@
+[
+  {
+    "name": "https with user and password",
+    "input": "https://user:ghp_secret@github.com/DataDog/repo.git",
+    "expected": "https://github.com/DataDog/repo.git",
+    "secret": "ghp_secret"
+  },
+  {
+    "name": "https with token, query, and fragment",
+    "input": "https://token@gitlab.com/org/repo.git?token=secret#frag",
+    "expected": "https://gitlab.com/org/repo.git",
+    "secret": "secret"
+  },
+  {
+    "name": "https with percent-encoded userinfo and empty password",
+    "input": "https://user%40corp:@github.com/DataDog/repo.git",
+    "expected": "https://github.com/DataDog/repo.git",
+    "secret": "user%40corp"
+  },
+  {
+    "name": "https with explicit default port 443",
+    "input": "https://user:ghp_secret@github.com:443/DataDog/repo.git",
+    "expected": "https://github.com:443/DataDog/repo.git",
+    "secret": "ghp_secret"
+  },
+  {
+    "name": "http with explicit default port 80",
+    "input": "http://user:pass@github.com:80/DataDog/repo.git",
+    "expected": "http://github.com:80/DataDog/repo.git",
+    "secret": "pass"
+  },
+  {
+    "name": "https with non-default port",
+    "input": "https://user:pass@git.example.com:8443/org/repo.git",
+    "expected": "https://git.example.com:8443/org/repo.git",
+    "secret": "pass"
+  },
+  {
+    "name": "ssh url with credentials and port",
+    "input": "ssh://git:ssh_secret@github.com:22/DataDog/repo.git",
+    "expected": "ssh://github.com:22/DataDog/repo.git",
+    "secret": "ssh_secret"
+  },
+  {
+    "name": "scp style remote",
+    "input": "git@github.com:DataDog/repo.git",
+    "expected": "ssh://github.com/DataDog/repo.git"
+  },
+  {
+    "name": "scp style remote with password and query",
+    "input": "user:scp_secret@github.com:DataDog/repo.git?ref=main#head",
+    "expected": "ssh://github.com/DataDog/repo.git",
+    "secret": "scp_secret"
+  },
+  {
+    "name": "surrounding whitespace trimmed",
+    "input": "  https://github.com/DataDog/repo.git  ",
+    "expected": "https://github.com/DataDog/repo.git"
+  },
+  {
+    "name": "file scheme omitted",
+    "input": "file:///tmp/repo",
+    "expected": ""
+  },
+  {
+    "name": "local path omitted",
+    "input": "/local/repo",
+    "expected": ""
+  },
+  {
+    "name": "non-url string omitted",
+    "input": "not a url",
+    "expected": ""
+  },
+  {
+    "name": "blank string omitted",
+    "input": "   ",
+    "expected": ""
+  }
+]

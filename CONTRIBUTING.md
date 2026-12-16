@@ -21,7 +21,7 @@ Install the rebuilt Poetry plugin wheel and execute the test suites for all
 three plugins:
 
 ```bash
-python3 -m pip install --force-reinstall --no-deps dist/datadog_scfw_poetry-*.whl
+python3 -m pip install --force-reinstall --no-deps dist/datadog_scfw_poetry_plugin-*.whl
 python3 -m unittest discover -s plugins/poetry/tests -v
 npm --prefix plugins/yarn test
 npm --prefix plugins/pnpm test
