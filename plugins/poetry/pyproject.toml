@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "datadog-scfw-poetry"
+name = "datadog_scfw_poetry_plugin"
 version = "0.0.1"
-description = "Poetry plugin for Datadog Supply Chain Firewall Registry"
+description = "Routes Poetry's PyPI source through the Datadog Supply Chain Firewall Registry"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.9"
@@ -16,7 +16,7 @@ Homepage = "https://github.com/DataDog/supply-chain-firewall-plugins"
 Repository = "https://github.com/DataDog/supply-chain-firewall-plugins"
 
 [project.entry-points."poetry.application.plugin"]
-datadog-scfw = "datadog_scfw_poetry:Plugin"
+datadog-scfw = "datadog_scfw_poetry_plugin:Plugin"
 
 [tool.setuptools.packages.find]
-include = ["datadog_scfw_poetry*"]
+include = ["datadog_scfw_poetry_plugin*"]
